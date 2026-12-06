@@ -82,9 +82,17 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
   label instead of relying on generic tmpfs.
 - **LED topology.** 12 single-chip LEDs instead of 24 on two chips; no `ledhven`; stock's
   animations are 12 pixels a frame (`fs.txt`: 206 LED resource files, 30 volume steps).
-  `ring.c` therefore draws 12-pixel frames, and the live ring writes colour files of its own
-  (`/system/etc/hassmic-led-table.json`, the reduced table): on the unit that is enough for the
-  ring to follow Home Assistant's RGB `light` entity. Brightness is the PWM `pwmchip0/pwm6`
+  `ring.c` therefore draws 12-pixel frames, and the live ring writes a color file of its own
+  per LED (`board.c` `ring_led_color`): on the unit that is enough for the ring to follow Home
+  Assistant's RGB `light` entity. Its brightness table is the stock `led_mute_ring_config.json`,
+  which main.sh copies for hassmic: 119396 B on this model, the tables of three LED drivers
+  (`lp5036`, `is31fl3246`, `aw21036`) of five colors each, with `pwm` 1 at every level, so the
+  live ring's colors go out at full value and the level's brightness is the LED class driver's
+  own (`brightness` on each LED: 60 at level 0 and 219 at level 100, read on a second unit).
+  `ringlive.c` reads the whole file since 2026-12-06, and takes the tables where they are: this
+  file keys them by LED driver (`lp5036`, then the colors; the one `board.c` `ring_led_color`
+  names), where the Dots' key them by the color alone. Into 64 KiB it was cut off, never parsed,
+  and the live ring did not start. Brightness is the PWM `pwmchip0/pwm6`
   (`led_hal.txt`, `ledhven.txt`), not a chip supply switch.
 - **LED init evidence conflict.** `led_hal.txt` contains a capture of a ledcontroller init
   file that chowns `is31fl3246:ledmod_*` and `aw21036:ledmod_*` nodes; the file actually
@@ -174,9 +182,10 @@ pieces were checked against pinned sha256 (image `173893a6…bd5c1`, written to 
 It boots `hassmic` from `system_b` with SELinux enforcing and reports, in Home Assistant:
 
 - the wake word (Pryon) and the microphones: the satellite answers voice commands;
-- the speaker, and the light ring as an RGB `light` entity, driven through stock's
-  `ledcontroller` and the reduced table `/system/etc/hassmic-led-table.json` (`ringlive.c`'s
-  64 KiB is why it is reduced: the stock animations do not fit);
+- the speaker, and the light ring as an RGB `light` entity (the live ring, a color file per
+  LED, with the stock `led_mute_ring_config.json` as its brightness table: 119396 B here, three
+  LED drivers' tables, which `ringlive.c` reads whole; into 64 KiB it was cut off and the live
+  ring did not start);
 - the settings page on `:28931`, `media_player`, `select` for assistant/stop-words/wake word,
   and the `sensor` with the page's address;
 - Bluetooth (`bluetooth: scanning (active)` and the passive scan in `boot.log`);

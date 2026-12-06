@@ -78,6 +78,29 @@ static void table(const char *file, int entries)
 }
 
 
+/* The Echo Dot 4's led_mute_ring_config.json in shape: three LED drivers' tables (lp5036 with two keys an entry, the other
+ * two with the gamma correction's three), five colors each, pwm 1 at every level.  Over 64 KiB, as the unit's (119396 B) */
+static void big_table(const char *file)
+{
+    static const char *drv[] = { "lp5036", "is31fl3246", "aw21036" }, *col[] = { "black", "chalk", "blue", "orange", "white" };
+    FILE *f = fopen(file, "w");
+    fprintf(f, "{ \"led_driver\": [ { \"led_class_drvname\": \"lp5036\" } ], \"cap_color\": [ { \"color\": \"black\", \"cap_color_number\": 0 } ],\n"
+               "  \"muteTable\": { \"black\": [ 475 ] },\n  \"rgbTable\": {\n");
+    for (int d = 0; d < 3; d++) {
+        fprintf(f, "    \"%s\": {\n", drv[d]);
+        for (int c = 0; c < 5; c++) {
+            fprintf(f, "      \"%s\": [", col[c]);
+            for (int i = 0; i < 102; i++)
+                fprintf(f, "%s{ \"pwm\": 1, \"current\": %d%s }", i ? ", " : "", 60 + i,
+                        d ? ", \"gc_red\": 252, \"gc_green\": 252, \"gc_blue\": 252" : "");
+            fprintf(f, "]%s\n", c < 4 ? "," : "");
+        }
+        fprintf(f, "    }%s\n", d < 2 ? "," : "");
+    }
+    fprintf(f, "  }\n}\n");
+    fclose(f);
+}
+
 /* musiclight.c on made-up music on a clock of its own (as an output plays it, 200 ms of it in front of the speaker): a
  * kick drum (an 808's pitch drop, 80 ms) at 120 bpm under a quiet hi-hat, then a 6 kHz tone, then silence.  Its finer
  * measure is make unit-ringviz (a whole track with its drums written down) */
@@ -244,6 +267,28 @@ static void pure(void)
     check(ringlive_table("{ \"rgbTable\": { \"black\": [ { \"pwm\": 0.5 } ] } }", 46, 0, pw) == -1, "table: too short refused");
     check(ringlive_table("{ \"rgbTable\": 3 }", 17, 0, pw) == -1, "table: not one refused");
     free(js);
+    /* the Echo Dot 4's: three drivers' tables, and only the pwm matters, 1 at each level */
+    snprintf(file, sizeof file, "%s/t-big.json", dir); big_table(file);
+    struct stat st; js = NULL;
+    if (stat(file, &st) || st.st_size <= (1 << 16) || !(js = malloc((size_t)st.st_size + 1))) check(0, "the Echo Dot 4's table over 64 KiB, made");
+    else {
+        f = fopen(file, "r"); n = fread(js, 1, (size_t)st.st_size, f); fclose(f);
+        check(!ringlive_table(js, n, 0, pw) && pw[0] == 1 && pw[50] == 1 && pw[100] == 1, "table: the Echo Dot 4's, three drivers' tables of pwm 1");
+    }
+    free(js);
+    /* two drivers' tables that differ: the board's own driver's (board.ring_led_color names it), else the dimmer */
+    snprintf(file, sizeof file, "%s/t-two.json", dir); f = fopen(file, "w");
+    fprintf(f, "{ \"rgbTable\": { \"lp5036\": { \"black\": [");
+    for (int i = 0; i < 102; i++) fprintf(f, "%s{ \"pwm\": 1 }", i ? ", " : "");
+    fprintf(f, "] }, \"aw21036\": { \"black\": [");
+    for (int i = 0; i < 102; i++) fprintf(f, "%s{ \"pwm\": 0.5 }", i ? ", " : "");
+    fprintf(f, "] } } }"); fclose(f);
+    static char two[8 << 10]; n = 0;
+    if ((f = fopen(file, "r"))) { n = fread(two, 1, sizeof two, f); fclose(f); }
+    int own = board.ring_led_color && strstr(board.ring_led_color, "lp5036");
+    check(n && !ringlive_table(two, n, -1, pw) && pw[100] == (own ? 1.0f : 0.5f), "table: drivers' tables that differ: the board's own driver's, else the dimmer");
+    static const char shorttab[] = "{ \"rgbTable\": { \"lp5036\": { \"black\": [ { \"pwm\": 1 } ] } } }";
+    check(ringlive_table(shorttab, sizeof shorttab - 1, 0, pw) == -1, "table: a driver's table too short refused");
 }
 
 int main(void)
@@ -275,6 +320,11 @@ int main(void)
     check(ringlive_start(hold_fn, level_fn, changed_fn) == -1, "no table, not even root's copy: no live ring");
     setenv("HASSMIC_LED_TABLE", tab, 1);
     check(ringlive_start(hold_fn, level_fn, changed_fn) == 0, "started after a reboot (the table from root's copy)");
+    /* the Echo Dot 4's table is 119396 B: read whole, not cut off at 64 KiB (no live ring there) */
+    char big[300]; snprintf(big, sizeof big, "%s/t-big.json", dir); big_table(big);
+    setenv("HASSMIC_LED_TABLE", big, 1);
+    check(ringlive_start(hold_fn, level_fn, changed_fn) == 0 && ringlive_available(), "started with a table over 64 KiB (the Echo Dot 4's)");
+    setenv("HASSMIC_LED_TABLE", tab, 1);
     setenv("HASSMIC_LED_ROOT", dir, 1);
     get(t, sizeof t);
     check(!strcmp(t, left) && access(marker, F_OK), "  the last boot's picture: the ring left as it is (the chip was redrawn), the marker gone");
