@@ -219,6 +219,27 @@ Two deviations from "the same as laser", both written down where they belong:
   `lockdown.sh` reopens 5555 from `ADB_WIFI=1` in `/data/local/hassmic/hassmic.conf`.
   `devices/brownie/README.md` ("Updates") has the detail.
 
+## The daemon's SELinux domain
+
+`main.sh` starts the daemon in hassmic's own domain (`runas -Z u:r:hassmic:s0`,
+`scripts/system/sepolicy-hassmic.rules`), as on every model: `su`, which the unlock makes
+permissive, lets a daemon running as the stock Alexa client's user set any property, adb's port
+and `ctl.start` included (issue #130).
+
+- **The first unit (2026-12-05)**: in that domain the daemon died with SIGSEGV (rc=139) a second
+  after `setup:`, with no denial logged (0 avc lines with hassmic as the subject, in permissive
+  too, and `permissive hassmic` alone did not clear it). It ran as `su`, and `main.sh` was changed
+  for every model. The cause was not found.
+- **A second unit (2026-12-06)**: the stock policy with `sepolicy-hassmic.rules` and
+  `sepolicy-mirror.sh`'s rules applied, SELinux enforcing. The daemon runs there as
+  `u:r:hassmic:s0` from `/system/hassmic/hassmic`: self test passed, Home Assistant connected, and
+  the kernel log showed denials only of other domains reaching hassmic (blemeshmgr, indoor
+  localization, dbus-daemon looking at `/proc`), none of hassmic itself. Nothing in the code or
+  the policy rules was found that would make it crash in the domain.
+
+`main.sh` is upstream's again. The first unit's crash is open: if it comes back, the avc log of
+that boot says more than rc=139.
+
 ## Still open
 
 1. **Guided setup**: there is no `devices/brownie/setup.sh`, so `scripts/setup.sh` cannot walk

@@ -1584,11 +1584,7 @@ satellite)
         # bundle from before plugins, PLUGINS=0) the line as it always was, and hassmic has no plugins
         [ "$BIN" = $TRIAL ] && [ ! -x $TRIAL ] && BIN=$D/hassmic      # an update's install took it away (ota_watch)
         PLUG=; [ "${PLUGINS:-1}" = 0 ] || [ ! -x $D/plugrun ] || PLUG="$D/plugrun -L --"
-        # 2026-12-05: no -Z u:r:hassmic:s0 here.  In that domain the daemon dies with SIGSEGV (rc=139) a second after
-        # "setup:" on a stock unit - an unaudited denial (dontaudit hides it: 0 avc lines with hassmic as the subject,
-        # in permissive too) and permissive on the type alone does not clear it.  As su it runs, which is exactly where
-        # the daemon ran before the type existed.  The type and the file labels stay in the policy for later.
-        HASSMIC_PLUGINS=${PLUGINS:-1} $PLUG $D/runas -r 3990 $DAEMON_USER $DAEMON_GROUPS${LED_FRAME:+,$LED_GID} \
+        HASSMIC_PLUGINS=${PLUGINS:-1} $PLUG $D/runas -r 3990 -Z u:r:hassmic:s0 $DAEMON_USER $DAEMON_GROUPS${LED_FRAME:+,$LED_GID} \
             $BIN -P ${PROTO:-esphome} $ARGS >> $LOG 2>&1
         say "hassmic exited rc=$?, restart in 3 s" >> $LOG
         # An update whose daemon does not stay up is worse than no update: with hassmic down there is no push port either.
