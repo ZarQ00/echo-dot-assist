@@ -15,11 +15,14 @@ const struct board board = {
     /* gpio-keys: KEY_VOLUMEDOWN (0x72), KEY_VOLUMEUP (0x73), KEY_HELP (0x8a), event3 on the unit (evidence/input_caps.txt).
      * Resolved by name, not event number */
     .keypad = "name:gpio-keys",
-    /* gpio-privacy as laser's: input devices "gpio-privacy-state" (SW 0x0e, SW_MUTE_DEVICE; event1) and
-     * "gpio-privacy-button" (KEY 0x71, KEY_MUTE; event2).  The device tree's enable-gpio-toggle-duration is 0x32 = 50 here
-     * (laser: 2 ms), so the latch confirms within 50 ms of a press (evidence/users_dt.txt); a privacy_button early
-     * notice is left off until someone sees the latch lag */
-    .privacy_input = "name:gpio-privacy-state",
+    /* The gpio-privacy driver has two input devices and none called "gpio-privacy": "gpio-privacy-state" (SW_MUTE_DEVICE,
+     * the latch) and "gpio-privacy-button" (KEY_MUTE; evidence/input_caps.txt).  Named here is the button's.  On a second
+     * unit (2026-12-06) the daemon opened it ("buttons: gpio-privacy-button is /dev/input/event2") where "name:gpio-privacy"
+     * was "not available, mute button changes go unnoticed".  What was measured is that it opens: a press was not watched.
+     * The state file stays the truth (privacy_latch); the event only ends the wait for a look at it.  buttons.c looks
+     * 50 ms after an event, and the device tree's enable-gpio-toggle-duration is 50 ms here (laser: 2 ms), so a latch that
+     * has not changed by then is caught by the once-a-second look.  laser and cannoli name the latch's device instead */
+    .privacy_input = "name:gpio-privacy-button",
     .privacy_state = "/sys/devices/platform/gpio-privacy/state",
     .privacy_latch = 1,
     .bt_dev = "/dev/stpbt",                             /* 241,0 on brownie (laser 240,0), bluetooth:net_bt_stack 0660 */

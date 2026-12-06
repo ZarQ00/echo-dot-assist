@@ -54,7 +54,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `model` / `product` / `default_name` | Echo 4 | Echo Dot 4 | `props.txt`, `MODELS.md` |
 | `codename` | `laser` | `brownie` | `props.txt` |
 | `keypad` | `name:gpio-keys` | same | `input_caps.txt` (event3: KEY 0x72/0x73/0x8a) |
-| `privacy_input` / `state` / `latch` | same names/path | same | `input_caps.txt`, `misc1.txt` |
+| `privacy_input` / `state` / `latch` | `gpio-privacy-state` (the latch's device) / same path / same | `gpio-privacy-button` (the button's) / same / same | `input_caps.txt`, `misc1.txt` | both devices are on the unit under these names; the daemon opened the button's on a second unit (2026-12-06), a press was not watched (`board.c`) |
 | privacy toggle duration | 2 ms | **50 ms** (`enable-gpio-toggle-duration = 0x32`) | `extra_props.txt`, `users_dt.txt` |
 | `bt_dev` | `/dev/stpbt` 240,0 | `/dev/stpbt` **241,0** | `bt.txt`, `misc1.txt` |
 | `bt_mac` | `/proc/idme/bt_mac_addr` | same | `bt.txt` (the unit's MAC, redacted there) |
