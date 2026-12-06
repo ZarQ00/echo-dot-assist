@@ -169,6 +169,12 @@ Two things it settles:
   the `pryon.manifest` this port loads) and `AED`; there is no `pryon_whisper.manifest`
   anywhere in the firmware, so that model can only come from Amazon ("Download from Amazon",
   a registered account).
+- **"Echo" without Amazon.** The Echo Show 5's firmware image carries an "Echo" model set that
+  loads in this firmware's own Pryon engine. Checked on a second unit (2026-12-06): under qemu
+  and on the Echo with `pryon_test`, 109 of the speech corpus's 110 clips of "Echo" are accepted
+  and none of 163 clips without it; installed by hand under `/data/local/hassmic/models/echo-en-US/`
+  the started satellite lists it beside "Alexa". Not yet: a person saying "Echo" to the
+  satellite. `README.md` "Wake words" has the how.
 
 `tools/sepolicy-check.sh brownie` now runs against `firmware/brownie/rootfs/sepolicy` (470066 B;
 the unit's 538576 B one is this plus the unlock's patch, as the script's header says) and

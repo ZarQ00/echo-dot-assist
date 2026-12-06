@@ -75,6 +75,47 @@ and `evidence/` holds the raw captures.
 | `kconfig`, `Module.symvers`, `probe.md5`, `stubs/` | kernel config, module CRCs, stock-file checksums, link stand-ins |
 | `evidence/` | the read-only adb captures every value above comes from |
 
+## Wake words
+
+The firmware ships "Alexa" only (`/system/local/models/keyword/en-US/ALEXA`, the model `board.c`
+starts with). More come from Amazon through the settings page's "Download from Amazon", which
+needs the Echo registered to an Amazon account, as on the Dot 3 ([devices/donut/README.md](../donut/README.md)).
+
+**"Echo" without Amazon.** The Echo Show 5's firmware image (`checkers`, Fire OS 6574.1: the file
+[`docs/re-checkers.md`](../../docs/re-checkers.md) names) carries an "Echo" model set that loads in
+this firmware's own Pryon engine. It is a set of the kind a firmware image carries, not the kind
+Amazon downloads to a registered Echo. What was tried (2026-12-06, on a second unit):
+
+- **It loads.** With this firmware's `libpryon.so`, under qemu and on the Echo itself
+  (`pryon_test -x`, no audio device involved). Of the speech corpus's 110 clips of "Echo" by four
+  American voices (`testdata/corpus/en-us-*`), 109 are accepted (scores 0.82 to 0.89 against a
+  threshold of 0.817). Of 68 "Alexa" clips and 95 commands without a wake word, none is.
+- **The satellite lists it.** Installed by hand under
+  `/data/local/hassmic/models/echo-en-US/`, the started satellite logs
+  `wake word: echo-en-US "Echo" (en)` beside "Alexa", and Home Assistant's wake word select
+  offers both.
+- **Not yet**: a person saying "Echo" to the installed satellite, its reach in a room and false
+  wakes. The set's `playback` model is not loaded by the satellite (only the "pryon" decoder of
+  a set is).
+
+Nothing of the model is in this repository: it is Amazon's, and everyone who wants it takes it
+off the Show 5's image themselves. There, `/local/models/keyword/en-US/ECHO` is the folder (28
+files, 7.9 MB; `pryon.manifest` has sha256
+`9fbe6e2e9df5d9e743d34bcf83fd4e1c899ee141e248f8acc13e7b6b2bef90c0`). That image is a zip with a
+block-based system, which `tools/payload_dump.py` is not for: `tools/sdat2img.py` makes its
+`system.img`, and `debugfs -R "rdump /local/models/keyword/en-US/ECHO <folder>"` takes the set
+out. Then, as install step 5 of the Dot 3's page:
+
+```sh
+adb shell mkdir -p /data/local/hassmic/models
+adb push <ECHO folder> /data/local/hassmic/models/echo-en-US
+adb shell "chown -R puffin:root /data/local/hassmic/models/echo-en-US; chmod -R a+rX,go-w /data/local/hassmic/models/echo-en-US"
+adb shell "stop hassmic; sleep 2; start hassmic"    # or a reboot
+```
+
+The folder's name is the wake word's name in Home Assistant (`<keyword>-<language>`); pick
+"Echo" in the wake word select and the satellite switches at once.
+
 ## Install
 
 **No guided setup: the install is manual, and it writes `system_b` alone.** It is the same way
