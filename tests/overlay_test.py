@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """scripts/overlay.py: the layer firebreak bakes into an Echo Dot 5's rooted image (devices/cannoli/README.md), packed
 from a bundle as scripts/otatool.py makes one and read back as firebreak reads it (its firebreak/overlay.py, which is
-not here: what it takes is spelled out in full).  The chain the manifest names is install-system.sh's for the Dot, and
-the files it reads are in this tree."""
+not here: what it takes is spelled out in full).  The chain the manifest names is install-system.sh's for the bundle's
+model (the Echo Input's for every model until an Echo Dot 4's layer was found to carry them), and the files it reads
+are in this tree."""
 import hashlib, json, os, subprocess, sys, tempfile, zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -124,6 +125,32 @@ with tempfile.TemporaryDirectory() as t:
     check(done.returncode == 1 and "not a bundle" in done.stderr, "a file that is no bundle")
     done = run(L + ["pack"])
     check(done.returncode == 2 and "usage" in done.stderr, "the usage")
+    stray = os.path.join(t, "stray")
+    os.mkdir(stray)
+    pack(stray, [f for f in FILES if f[0] != "device.conf"])
+    done = run(L + ["pack", f"{stray}/hassmic.bundle", f"{stray}/x.zip", f"{t}/owner.pub"])
+    check(done.returncode == 1 and "no device.conf" in done.stderr, "a bundle without device.conf: not said which model's rules")
+    alien = os.path.join(t, "alien")
+    os.mkdir(alien)
+    pack(alien, [(n, mode, b"PRODUCT=preston\n" if n == "device.conf" else data) for n, mode, data in FILES])
+    done = run(L + ["pack", f"{alien}/hassmic.bundle", f"{alien}/x.zip", f"{t}/owner.pub"])
+    check(done.returncode == 1 and "preston" in done.stderr and "no devices" in done.stderr, "a bundle of a product no devices/<codename>/device.conf names")
+
+    # whose rules the layer carries: those of the bundle's own model, the one whose device.conf names the bundle's
+    # PRODUCT, as install-system.sh applies them on that Echo.  Every other member is as the cannoli bundle's
+    cannoli_policy, cannoli_rules = manifest["policy"], members["cannoli.rules"]
+    for m in ("brownie", "laser"):
+        own = os.path.join(t, m)
+        os.mkdir(own)
+        with open(f"{own}/owner.pub", "wb") as f: f.write(owner)
+        pack(own, [(n, mode, f"PRODUCT={m}\n".encode() if n == "device.conf" else data) for n, mode, data in FILES])
+        own_manifest, own_members, _ = layer(own)
+        check(own_manifest["policy"] == [{"rules": f"{m}.rules"}, *cannoli_policy[1:]] and
+              own_members[f"{m}.rules"] == read(os.path.join(ROOT, f"devices/{m}/sepolicy.rules")) and
+              own_members[f"{m}.rules"] != cannoli_rules and "cannoli.rules" not in own_members and
+              own_members["hassmic.rules"] == members["hassmic.rules"] and own_members["sepolicy-mirror.sh"] == members["sepolicy-mirror.sh"] and
+              own_manifest["files"] == manifest["files"],
+              f"a bundle whose device.conf says PRODUCT={m}: its layer's chain is {m}.rules (the model's own), the rest as it was")
     # what the mirror makes of rules magiskpolicy printed: su's attributes and what others may do to su go to hassmic;
     # the domains su goes into on exec, unless permissive; nothing of su's own rules, and no name with a dash in it
     printed = os.path.join(t, "printed.rules")
@@ -143,6 +170,12 @@ with tempfile.TemporaryDirectory() as t:
 # the chain's files are there and the mirror script parses as the PC runs it (sh), as on the Echo
 check(all(os.path.isfile(os.path.join(ROOT, path)) for path in TREE.values()) and
       run(["sh", "-n", os.path.join(ROOT, TREE["sepolicy-mirror.sh"])]).returncode == 0, "the chain's files are in the tree; the mirror script parses")
+import glob
+confs = sorted(glob.glob(os.path.join(ROOT, "devices/*/device.conf")))
+every = [overlay.model("b", {"device.conf": read(p)}) for p in confs]
+check(all(m == os.path.basename(os.path.dirname(p)) and all(os.path.isfile(os.path.join(ROOT, f)) for f in overlay.chain(m)[1].values())
+          for m, p in zip(every, confs)),
+      "every devices/<codename>/device.conf is found as its own model, and the chain's files are there for it: " + " ".join(every))
 
 print("FAILED" if check.failed else "passed", "overlay")
 sys.exit(1 if check.failed else 0)
