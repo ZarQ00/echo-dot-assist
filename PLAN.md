@@ -3808,7 +3808,8 @@ Run in this order. Each step says what it proves.
       `board.volume_curve` is required now: each board.c names one, `board_vol_dot2` (volcurve.c, measured on the Dot 2)
       standing in where none is measured, and `make unit-volcurve` prints a `todo` line per such model;
       devices/README.md "Volume curve" makes it part of porting.  Measured: biscuit (2026-10-17), checkers (2026-10-27),
-      laser (2026-11-28).  Still the stand-in: donut, radar (mixer: a tone in micRaw per volume), crown, cronos, athena,
+      laser (2026-11-28), brownie (2026-12-06, through the speaker in its own micRaw: devices/brownie/PORTING_NOTES.md).
+      Still the stand-in: donut, radar (mixer: a tone in micRaw per volume), crown, cronos, athena,
       cupcake (tools/vol-curve.py; cupcake through a speaker on its line out), cannoli.
       Laser needed a path of its own: its own micRaw is not free to mixcap and a bare mixplay never drives its speaker
       (the mixer only runs the output while hassmic itself plays), so a dev-build tone hook played a multitone on

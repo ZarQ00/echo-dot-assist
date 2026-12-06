@@ -64,7 +64,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `volume_steps` | 30 | 30 | `fs.txt` |
 | LEDs | 24, two LP5036, `ledhven` both chips | **12**, one LP5036 `0-0031`, **no `ledhven`** | `leds.txt`, `led_hal.txt`, `ledhven.txt` |
 | `ring_led_power` | two `ledhven` paths | **NULL** | `ledhven.txt` (`find … -name 'ledhven*'` empty) |
-| `volume_curve` | `board_vol_laser` (measured) | `board_vol_dot2` (**stand-in**) | — (not measured on brownie) |
+| `volume_curve` | `board_vol_laser` (measured) | `board_vol_brownie` (measured 2026-12-06) | `volcurve.c`: through the speaker on a second unit, heard by the Echo's own microphones |
 | `call_mic` | 1 (firmware only) | 1 (AFE.cfg "Voice" path present) | `asound.txt` |
 | `sco_route` (playback) | `O00 I00`, `O01 I01` | `O00 I07`, `O01 I08` | `mixer3.txt` |
 | `sco_route` (capture) | `O02 I02`, `O03 I03` | `O13 I00`, `O14 I01`, `O11 I10` | `mixer3.txt` |
@@ -249,16 +249,26 @@ that boot says more than rc=139.
 2. **Rollback to slot A**: `misc_image("a")` + the preloader window is written down (after
    `bboe/firebreak#211`) but has not been run on this unit; `prepare.sh`'s overlay and the
    two-boot step-back have not run either.
-3. **Volume curve**: `board_vol_dot2` still stands in. `volcurve.c`/`board_vol_brownie` want a
-   second Echo with `mixcap` beside this one (`tools/vol-curve.py`); not done.
-4. **Whisper**: no model on the unit (`no model, no whisper detection`). It comes from the
+3. **Whisper**: no model on the unit (`no model, no whisper detection`). It comes from the
    settings page's "Download from Amazon", which needs the Echo registered to an Amazon account
    (code-pair login); not tried on brownie.
-5. **Speaker gain** and **SCO/phone calls**: unmeasured, not run (the routes are copied from
+4. **Speaker gain** and **SCO/phone calls**: unmeasured, not run (the routes are copied from
    `mixer_paths.xml`; no `tinymix` on this build).
-6. **Privacy latch timing** (50 ms toggle duration) and the **mute latch**: not measured.
-7. **Plugins**: `PLUGINS=1` and `plugrun` are up with nothing installed; the key material we
+5. **Privacy latch timing** (50 ms toggle duration) and the **mute latch**: not measured.
+6. **Plugins**: `PLUGINS=1` and `plugrun` are up with nothing installed; the key material we
    tried was unreadable, so that route is unproven on brownie.
+
+## The volume curve (2026-12-06)
+
+Measured on a second unit, with the Echo's own microphone stream (`micRaw` through `mixcap`) and
+the stock wake sound at 1/8 on the Earcon stream: `volcurve.c` `board_vol_brownie` says how, and
+what came out. In short: from mixer volume 25 up the speaker follows the measured points, and
+the stock output chain compresses above about 50 (80 to 100 are within 1.2 dB of each other).
+Below 25 the microphone shows only the amplifier's own noise, so those points follow the mixer's
+own table. With the Echo Dot 2's curve standing in, the satellite put the mixer at 80 for volume
+66 and at 90 for volume 80, about 13 and 10 dB louder than the even-step scale says and always in
+the compressed range. With the measured table the service sets `MainVolume` 25 at satellite
+volume 66. Nobody has listened for the difference yet.
 
 ## Risks
 
@@ -272,8 +282,9 @@ that boot says more than rc=139.
 - **LED differences.** 12 pixels, no supply switch, PWM brightness: a ring written live may be
   invisible or dim until the PWM interaction is understood. Stock's animations are 12-pixel,
   so the format itself is not in doubt.
-- **Volume curve.** Using the Dot 2 curve on a different driver/enclosure can be far too loud
-  or too quiet; treat the first boot at low volume.
+- **Volume curve.** Measured on one unit; the top of it is the stock chain's, which compresses
+  above about mixer 50, so volumes 80 to 100 are within 1.2 dB of each other. A unit with
+  another speaker or enclosure may differ: treat the first boot at low volume.
 - **No radio.** Thread/Zigbee settings must degrade to "no radio" cleanly; `radio_rcp = NULL`
   is the only guard, and it has not run on this model.
 - **Root provenance.** The unit's root was obtained before this port and is not reproduced by

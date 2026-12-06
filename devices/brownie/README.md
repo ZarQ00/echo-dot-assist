@@ -31,7 +31,9 @@ and `evidence/` holds the raw captures.
 - **Audio**: card 0 `mtsndcard` (`DLM`, `DL2`, `DL3`, `DL6` playback; `UL1`…`UL10`,
   `HOSTLESS_VA`, `HOSTLESS_PLAYBACK`) and card 1 `sndvoicedspcard` (the voice DSP). The
   amplifier is a TI TAS5805M on i2c `0-002c`; the microphones go through a TI
-  TLV320ADC5140 on i2c `2-004c` (`evidence/audio.txt`).
+  TLV320ADC5140 on i2c `2-004c` (`evidence/audio.txt`). The volume curve is measured
+  (`volcurve.c` `board_vol_brownie`, through the speaker): the stock output chain compresses
+  above about mixer volume 50, so volumes 80 to 100 are within 1.2 dB of each other.
 - **LEDs**: 12, on one TI LP5036 at i2c `0-0031`, `lp5036:ledmod_0..11`. There is no second
   chip (`0-0030` is absent) and no `ledhven` supply switch (`evidence/leds.txt`,
   `evidence/ledhven.txt`). ledcontroller draws text animations of 12 pixels

@@ -42,9 +42,9 @@ const struct board board = {
      * ring written live is visible while ledcontroller has the duty cycle at 0 (PORTING_NOTES.md, pending) */
     .ring_led_color = "/sys/class/leds/lp5036:ledmod_%d/color",
     .ring_led_power = NULL,
-    /* volume curve not measured on this model yet: the Echo Dot 2's stands in.  Laser's board_vol_laser is measured on
-     * laser's speaker and enclosure, not this one's (a Dot 4 has a different driver and box) */
-    .volume_curve = board_vol_dot2,
+    /* measured on the unit 2026-12-06 (volcurve.c board_vol_brownie): through the speaker, heard by the Echo's own
+     * microphones; from 25 up the measured points, below that the mixer's own table's steps */
+    .volume_curve = board_vol_brownie,
     /* amplifier: TI TAS5805M on i2c 0-002c as on laser (evidence/audio.txt); its ALSA controls were not listed (no
      * tinymix on the unit, /system/bin/mixer aborts without arguments), speaker_gain stays unset as on laser */
     /* micHfp: AFE.cfg has the "Voice" path (VOIP AEC, Frequency Masking RES, NR, CNG), read in
