@@ -22,7 +22,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `FIRMWARE_SHA256` | laser's hash | `8e928cc7…d59f5` | — | hashed here from the downloaded file; md5 `799f78eebae48b3002cc92299861a88d` is FTVDB's, and it matched |
 | `DEFAULT_ARGS` | `""` | `""` | — | no model-specific arguments |
 | `PROBE_FILES` | 5 files | same 5 names | `probe.md5`, `bins.txt`, `stock_sysroot_md5.txt` | names are the same; three of the five files differ (below) |
-| `INSTALL` | `laser-emmc` | `cannoli-ubi` | `storage.txt`, `mtd.txt` | brownie is NAND + UBI + squashfs, not eMMC/ext4. `cannoli-ubi` is the only existing UBI/SquashFS class; it is a **placeholder**, not a tested brownie route |
+| `INSTALL` | `laser-emmc` | `cannoli-ubi` | `storage.txt`, `mtd.txt` | brownie is NAND + UBI + squashfs, not eMMC/ext4. `cannoli-ubi` is `sysinstall.sh`'s UBI/SquashFS class: the system image itself is written by hand (README.md "Install"), and updates are factory/leds only |
 | `SEPOLICY_TOOL` | `firmware/laser/magiskpolicy32` | `firmware/brownie/magiskpolicy32` | — | path only; the tool is fetched by `scripts/lib/setup.sh` |
 | `ROLLBACK` | `/data/hassmic-system` | `/data/hassmic-system` | `mtd.txt`, `prepare.sh` | `/data` is `ubi0_12`; the overlay mechanism is unchanged |
 | `DAEMON_USER` | `puffin` | `puffin` | `users.txt`, `users_dt.txt` | uid 5100 |
@@ -114,8 +114,9 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
   exist, and `device.conf` keeps only the ones that need stopping if they do start (except
   `cmbd`, left out of `ALEXA_SERVICES`).
 - **Prepare/rollback.** `prepare.sh` is cannoli's mechanism adapted to brownie's paths
-  (`/data` = `ubi0_12`, squashfs `/system`), with a `brownie-initialized` marker. It has not
-  run on the unit.
+  (`/data` = `ubi0_12`, squashfs `/system`), with a `brownie-initialized` marker. Its overlay has
+  run on the unit since: the image with it (`bundle-v9`) keeps a factory copy that is still the
+  running copy after a reboot (README.md "Updates"). The two-boot step-back has not.
 
 ## Build (this checkout)
 
@@ -140,7 +141,7 @@ this file. What is there now:
 
 The image that went to the unit was assembled outside this repository (four UBI pieces, each
 with its sha256 declared, `system_b` only); no `system.img` or partition is published or
-reproducible from here, per `docs/07-publishing-policy.md`.
+reproducible from here.
 
 ## Firmware
 
@@ -253,8 +254,8 @@ that boot says more than rc=139.
    have none either — the three UBI/eMMC Dots are "works, by hand" in `devices/MODELS.md` — so
    this is the maintainer's call, not something brownie is missing alone.
 2. **Rollback to slot A**: `misc_image("a")` + the preloader window is written down (after
-   `bboe/firebreak#211`) but has not been run on this unit; `prepare.sh`'s overlay and the
-   two-boot step-back have not run either.
+   `bboe/firebreak#211`) but has not been run on this unit; `prepare.sh`'s two-boot step-back
+   has not run either.
 3. **Whisper**: no model on the unit (`no model, no whisper detection`). It comes from the
    settings page's "Download from Amazon", which needs the Echo registered to an Amazon account
    (code-pair login); not tried on brownie.

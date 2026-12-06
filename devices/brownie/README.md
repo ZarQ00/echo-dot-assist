@@ -57,10 +57,9 @@ and `evidence/` holds the raw captures.
   sensor follows the levels in `/proc/hassmic_rcpi4m`. One build deviation: the unit's config
   has `CC_STACKPROTECTOR_STRONG`, which the module's gcc 4.8 cannot compile — `kconfig` says
   where and why it is off, and that vermagic and the symbol CRCs do not change.
-- **Firmware image**: no brownie OTA file has been identified or published yet. The unit's
-  `ro.build.version.incremental` is `0013323246980` (the same build as laser's and
-  cannoli's), but `FIRMWARE_FILE`/`FIRMWARE_SHA256` are deliberately empty — see
-  `PORTING_NOTES.md`.
+- **Firmware image**: pinned (`device.conf`, `PORTING_NOTES.md` "Firmware"):
+  `update-kindle-brownie_mt8512_nand-NS6575_user_8349_0013323246980.bin`, sha256 `8e928cc7…d59f5`,
+  build `0013323246980` (the same build as laser's and cannoli's).
 
 ## What is in this directory
 

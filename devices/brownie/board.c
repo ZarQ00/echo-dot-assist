@@ -1,7 +1,8 @@
 /* Echo Dot 4th gen 2020 (brownie), Fire OS NS6575 / 8349.  Every value below was read on a rooted unit over adb
  * (2026-12-04); the evidence files are in devices/brownie/evidence/ and PORTING_NOTES.md maps each field to one.
- * Based on laser's board.c (same SoC MT8512, same build, same kernel 4.9.77+).  Nothing here was run with hassmic on
- * the unit yet: no field is marked "tested". */
+ * Based on laser's board.c (same SoC MT8512, same build, same kernel 4.9.77+).  hassmic has run on two units since;
+ * what was tried on them is said at the field, and PORTING_NOTES.md "What the unit showed" and "Still open" say what
+ * has not been. */
 #include "board.h"
 #include <stddef.h>
 
