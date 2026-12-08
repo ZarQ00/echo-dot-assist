@@ -9,8 +9,9 @@ LIBS := libmixerAPI.so libpryon.so libopus.so libz.so
 # Wi-Fi motion: the same wlan_mt76x3_sdio module as laser's on the same kernel (4.9.77+, vermagic read on the unit,
 # evidence/modules.txt); the CRCs of the 21 symbols laser's Module.symvers lists are identical in brownie's stock modules
 # (tools/kcrc.py --modules over the 12 stock .ko of the unit, 2026-12-04: byte-identical output), so Module.symvers is
-# laser's.  kconfig is the unit's own /proc/config.gz (laser's has no IKCONFIG), LOCALVERSION "+" the one edit.
-# Not built here: no cross toolchain (PORTING_NOTES.md).
+# laser's.  kconfig is the unit's own /proc/config.gz (laser's has no IKCONFIG), with two edits of its own, which its
+# header says.  The module is built with arm-eabi-4.8 and linux-4.9.77 beside the NDK in toolchain/ (README.md "Build");
+# without them make leaves it out and says so.
 KMOD    := hassmic_rcpi4m
 KCFLAGS := -DHM_KALLSYMS
 KVER    := 4.9.77

@@ -17,15 +17,15 @@ back to is the set an update installs):
                            without that file, and a pushed bundle has to verify under it
   /system/hassmic/VERSION  the bundle's version line
   /init.hassmic.rc         hassmic.rc, imported by init.rc after firebreak's own file
-  policy                   the chain install-system.sh applies on the Dot: the model's rules and then hassmic's own
-                           (devices/cannoli/sepolicy.rules, scripts/system/sepolicy-hassmic.rules), each followed by
-                           what scripts/system/sepolicy-mirror.sh makes of the policy as it stands then; the mirror
-                           script runs on the computer firebreak runs on
+  policy                   the chain install-system.sh applies on the model: the model's rules and then hassmic's own
+                           (devices/<codename>/sepolicy.rules of the bundle's model, scripts/system/sepolicy-hassmic.rules),
+                           each followed by what scripts/system/sepolicy-mirror.sh makes of the policy as it stands then;
+                           the mirror script runs on the computer firebreak runs on
 
 The layer of a bundle is the same bytes whoever packs it (sorted members, one fixed time): CI holds the release job's
 to the build job's, as it does the bundle.
 """
-import json, os, re, sys, zipfile
+import glob, json, os, re, sys, zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from otatool import check, die, slurp, weak
@@ -33,12 +33,7 @@ from otatool import check, die, slurp, weak
 NAME = "echo-dot-assist"
 OWNER = "secrets/update.pub"                # the owner's update key: the public half of secrets/update.key
 PLACE = "system/hassmic"
-POLICY = [{"rules": "cannoli.rules"}, {"mirror": "sepolicy-mirror.sh"},
-          {"rules": "hassmic.rules"}, {"mirror": "sepolicy-mirror.sh"}]
-# what the policy steps read, in this tree
-TREE = {"cannoli.rules": "devices/cannoli/sepolicy.rules",
-        "hassmic.rules": "scripts/system/sepolicy-hassmic.rules",
-        "sepolicy-mirror.sh": "scripts/system/sepolicy-mirror.sh"}
+MIRROR = {"mirror": "sepolicy-mirror.sh"}
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 STAMP = (1980, 1, 1, 0, 0, 0)              # ZIP's epoch: the files' times are not the layer's
 
@@ -65,6 +60,36 @@ def bundle(path):
     if data[at:] != b"end\n" or not files:
         die(f"{path}: the bundle ends badly")
     return version.decode(), files
+
+
+def product(conf):
+    """PRODUCT as a device.conf names it (a shell assignment on its own line), or None"""
+    found = re.search(rb'^PRODUCT=([\'"]?)([A-Za-z0-9_-]+)\1[ \t]*(?:#.*)?$', conf, re.M)
+    return found.group(2).decode() if found else None
+
+
+def model(source, members):
+    """the codename of the bundle's model: the one whose devices/<codename>/device.conf names the PRODUCT the bundle's
+    own device.conf does, as the Echo finds it (scripts/lib/device.sh device_for_product; main.sh refuses a bundle
+    whose PRODUCT is not the Echo's).  install-system.sh applies that model's sepolicy.rules first; the layer's do."""
+    if "device.conf" not in members:
+        die(f"{source}: the bundle carries no device.conf: which model's rules its layer gets is not said")
+    prod = product(members["device.conf"])
+    if prod is None:
+        die(f"{source}: the bundle's device.conf names no PRODUCT")
+    for path in sorted(glob.glob(os.path.join(ROOT, "devices/*/device.conf"))):
+        if product(slurp(path)) == prod:
+            return os.path.basename(os.path.dirname(path))
+    die(f"{source}: product '{prod}' is named by no devices/<codename>/device.conf")
+
+
+def chain(model):
+    """the policy of `model`'s layer, install-system.sh's for it (the model's rules, then hassmic's own, each with the
+    mirror's after it), and what the steps read, in this tree"""
+    rules = f"{model}.rules"
+    return ([{"rules": rules}, dict(MIRROR), {"rules": "hassmic.rules"}, dict(MIRROR)],
+            {rules: f"devices/{model}/sepolicy.rules", "hassmic.rules": "scripts/system/sepolicy-hassmic.rules",
+             "sepolicy-mirror.sh": "scripts/system/sepolicy-mirror.sh"})
 
 
 def release_pub():
@@ -113,7 +138,8 @@ def pack(source, out, named=None):
     if "hassmic.rc" not in [name for name, _, _ in files]:
         die(f"{source}: the bundle carries no hassmic.rc")
     members = {name: data for name, _, data in files}
-    mine = sorted(set(members) & {"VERSION", "update.pub", "overlay.json", *TREE})
+    policy, tree = chain(model(source, members))
+    mine = sorted(set(members) & {"VERSION", "update.pub", "overlay.json", *tree})
     if mine:
         die(f"{source}: the bundle names a file of the layer's own: " + " ".join(mine))
     # the bundle's files as install_port places them; update.pub and VERSION after them, both 644; hassmic.rc as
@@ -124,8 +150,8 @@ def pack(source, out, named=None):
                 {"path": f"{PLACE}/VERSION", "member": "VERSION", "mode": "644", "like": "system/bin"},
                 {"path": "init.hassmic.rc", "member": "hassmic.rc", "mode": "644", "like": "init.rc"}]
     manifest = {"format": 1, "name": NAME, "version": version, "files": entries,
-                "imports": ["init.hassmic.rc"], "policy": POLICY}
-    members.update({name: slurp(os.path.join(ROOT, path)) for name, path in TREE.items()})
+                "imports": ["init.hassmic.rc"], "policy": policy}
+    members.update({name: slurp(os.path.join(ROOT, path)) for name, path in tree.items()})
     members["update.pub"], members["VERSION"] = key, version.encode()
     members["overlay.json"] = json.dumps(manifest, indent=1, sort_keys=True).encode()
     if os.path.lexists(out):
@@ -134,7 +160,7 @@ def pack(source, out, named=None):
         for name in sorted(members):
             z.writestr(zipfile.ZipInfo(name, STAMP), members[name])
     os.chmod(out, 0o644)
-    print(f"{out}: version {version}, {len(files)} files of the bundle, update key {key[:4].hex()} ({why}), {os.path.getsize(out)} bytes")
+    print(f"{out}: {policy[0]['rules']}, version {version}, {len(files)} files of the bundle, update key {key[:4].hex()} ({why}), {os.path.getsize(out)} bytes")
 
 
 def main(a):

@@ -115,6 +115,30 @@ void ringlive_text(const unsigned char (*px)[3], int n, char *out)
     *o++ = '\n'; *o = 0;
 }
 
+/* The brightness table is read whole (slurp below).  The Echo Dot 4's led_mute_ring_config.json is 119396 B: the tables of
+ * three LED drivers (lp5036, is31fl3246, aw21036) of five colors each, and only the first drives its ring.  Read into 64
+ * KiB it was cut off and never parsed, so the live ring did not start on that model.  Every table in it has pwm 1 at each
+ * level: there the level is the master brightness */
+#define TABLE_MAX (256 << 10)
+
+/* One table of rgbTable: 101 or more entries of {pwm}, keyed by its color.  Counted (1) when the cap color is unknown or is
+ * this one, left alone (0) otherwise; too short, or a pwm outside (0, 1]: refused (-1).  Where more than one is counted,
+ * the dimmer at each level wins */
+static int table_take(struct json *j, int tab, const char *key, const char *want, float out[101])
+{
+    if (json_type(j, tab) != J_ARR || (want[0] && strcmp(key, want))) return 0;
+    if (json_len(j, tab) < 101) return -1;
+    int i = 0;
+    JSON_EACH(j, tab, e) {
+        if (i > 100) break;
+        double p = json_num(j, json_get(j, e, "pwm"), -1);
+        if (!(p > 0 && p <= 1)) return -1;
+        if (p < out[i]) out[i] = (float)p;
+        i++;
+    }
+    return 1;
+}
+
 int ringlive_table(const char *s, size_t n, int capcolor, float out[101])
 {
     struct json j = { 0 }; char want[16] = "";
@@ -122,25 +146,25 @@ int ringlive_table(const char *s, size_t n, int capcolor, float out[101])
     int rgb = json_get(&j, 0, "rgbTable"), caps = json_get(&j, 0, "cap_color"), rc = -1, ntab = 0;
     if (capcolor >= 0 && json_type(&j, caps) == J_ARR)
         JSON_EACH(&j, caps, k) if (json_int(&j, json_get(&j, k, "cap_color_number"), -1) == capcolor) json_str(&j, json_get(&j, k, "color"), want, sizeof want);
+    /* rgbTable's members are tables keyed by their color (the Dot 2, the Dot 3), or, where a firmware's file has the
+     * tables of several LED drivers, each driver's object of those (the Echo Dot 4).  Two passes over its members: a
+     * driver's object counts in the first only when its name is in board.ring_led_color (the LED class devices the board
+     * writes: "lp5036"), in the second, when the first found no table, whichever driver it is.  A table (an array) counts
+     * in the first */
     if (json_type(&j, rgb) == J_OBJ) {
         for (int i = 0; i <= 100; i++) out[i] = 2;
-        for (int t = json_first(&j, rgb); t >= 0; t = json_next(&j, rgb, t)) {
-            int tab = json_next(&j, rgb, t);    /* an object's key, then its value */
-            char key[16] = ""; json_str(&j, t, key, sizeof key);
-            if (json_type(&j, tab) != J_ARR || (want[0] && strcmp(key, want))) { t = tab; continue; }
-            if (json_len(&j, tab) < 101) { ntab = -1; break; }
-            int i = 0;
-            JSON_EACH(&j, tab, e) {
-                if (i > 100) break;
-                double p = json_num(&j, json_get(&j, e, "pwm"), -1);
-                if (!(p > 0 && p <= 1)) { ntab = -1; break; }
-                if (p < out[i]) out[i] = (float)p;      /* the cap colour unknown: the dimmer of the tables */
-                i++;
+        for (int pass = 0; pass < 2 && !ntab; pass++)
+            for (int m = json_first(&j, rgb); m >= 0 && ntab >= 0; m = json_next(&j, rgb, m)) {
+                int v = json_next(&j, rgb, m);    /* an object's key, then its value */
+                char key[16] = ""; json_str(&j, m, key, sizeof key);
+                if (json_type(&j, v) == J_ARR) { int r = table_take(&j, v, key, want, out); ntab = r < 0 ? -1 : ntab + r; continue; }
+                if (json_type(&j, v) != J_OBJ) continue;
+                if (!pass && !(board.ring_led_color && strstr(board.ring_led_color, key))) continue;
+                for (int c = json_first(&j, v); c >= 0 && ntab >= 0; c = json_next(&j, v, c)) {
+                    int a = json_next(&j, v, c); char col[16] = ""; json_str(&j, c, col, sizeof col);
+                    int r = table_take(&j, a, col, want, out); ntab = r < 0 ? -1 : ntab + r;
+                }
             }
-            if (ntab < 0) break;
-            ntab++;
-            t = tab;
-        }
         if (ntab > 0) rc = 0;
     }
     json_free(&j);
@@ -834,7 +858,7 @@ int ringlive_start(int (*hold)(void), int (*level)(void), void (*changed)(void))
         else if (frame_read(t, sizeof t) || strlen(t) != (size_t)leds * 6 + 1 || strspn(t, "0123456789abcdefABCDEF") != (size_t)leds * 6)
             why = "the ring's frame is not 12 x RRGGBB as measured";
     }
-    if (!why && (!((js = slurp(table, 1 << 16, &n)) || (js = slurp(copy, 1 << 16, &n))) || ringlive_table(js, n, capcolor(), pwm)))
+    if (!why && (!((js = slurp(table, TABLE_MAX, &n)) || (js = slurp(copy, TABLE_MAX, &n))) || ringlive_table(js, n, capcolor(), pwm)))
         why = "no brightness table (led_mute_ring_config.json, or root's copy of it)";
     free(js);
     if (why) { fprintf(stderr, "light ring live: not here: %s\n", why); return -1; }

@@ -22,7 +22,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `FIRMWARE_SHA256` | laser's hash | `8e928cc7…d59f5` | — | hashed here from the downloaded file; md5 `799f78eebae48b3002cc92299861a88d` is FTVDB's, and it matched |
 | `DEFAULT_ARGS` | `""` | `""` | — | no model-specific arguments |
 | `PROBE_FILES` | 5 files | same 5 names | `probe.md5`, `bins.txt`, `stock_sysroot_md5.txt` | names are the same; three of the five files differ (below) |
-| `INSTALL` | `laser-emmc` | `cannoli-ubi` | `storage.txt`, `mtd.txt` | brownie is NAND + UBI + squashfs, not eMMC/ext4. `cannoli-ubi` is the only existing UBI/SquashFS class; it is a **placeholder**, not a tested brownie route |
+| `INSTALL` | `laser-emmc` | `cannoli-ubi` | `storage.txt`, `mtd.txt` | brownie is NAND + UBI + squashfs, not eMMC/ext4. `cannoli-ubi` is `sysinstall.sh`'s UBI/SquashFS class: the system image itself is written by hand (README.md "Install"), and updates are factory/leds only |
 | `SEPOLICY_TOOL` | `firmware/laser/magiskpolicy32` | `firmware/brownie/magiskpolicy32` | — | path only; the tool is fetched by `scripts/lib/setup.sh` |
 | `ROLLBACK` | `/data/hassmic-system` | `/data/hassmic-system` | `mtd.txt`, `prepare.sh` | `/data` is `ubi0_12`; the overlay mechanism is unchanged |
 | `DAEMON_USER` | `puffin` | `puffin` | `users.txt`, `users_dt.txt` | uid 5100 |
@@ -54,7 +54,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `model` / `product` / `default_name` | Echo 4 | Echo Dot 4 | `props.txt`, `MODELS.md` |
 | `codename` | `laser` | `brownie` | `props.txt` |
 | `keypad` | `name:gpio-keys` | same | `input_caps.txt` (event3: KEY 0x72/0x73/0x8a) |
-| `privacy_input` / `state` / `latch` | same names/path | same | `input_caps.txt`, `misc1.txt` |
+| `privacy_input` / `state` / `latch` | `gpio-privacy-state` (the latch's device) / same path / same | `gpio-privacy-button` (the button's) / same / same | `input_caps.txt`, `misc1.txt` | both devices are on the unit under these names; the daemon opened the button's on a second unit (2026-12-06), a press was not watched (`board.c`) |
 | privacy toggle duration | 2 ms | **50 ms** (`enable-gpio-toggle-duration = 0x32`) | `extra_props.txt`, `users_dt.txt` |
 | `bt_dev` | `/dev/stpbt` 240,0 | `/dev/stpbt` **241,0** | `bt.txt`, `misc1.txt` |
 | `bt_mac` | `/proc/idme/bt_mac_addr` | same | `bt.txt` (the unit's MAC, redacted there) |
@@ -64,7 +64,7 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
 | `volume_steps` | 30 | 30 | `fs.txt` |
 | LEDs | 24, two LP5036, `ledhven` both chips | **12**, one LP5036 `0-0031`, **no `ledhven`** | `leds.txt`, `led_hal.txt`, `ledhven.txt` |
 | `ring_led_power` | two `ledhven` paths | **NULL** | `ledhven.txt` (`find … -name 'ledhven*'` empty) |
-| `volume_curve` | `board_vol_laser` (measured) | `board_vol_dot2` (**stand-in**) | — (not measured on brownie) |
+| `volume_curve` | `board_vol_laser` (measured) | `board_vol_brownie` (measured 2026-12-06) | `volcurve.c`: through the speaker on a second unit, heard by the Echo's own microphones |
 | `call_mic` | 1 (firmware only) | 1 (AFE.cfg "Voice" path present) | `asound.txt` |
 | `sco_route` (playback) | `O00 I00`, `O01 I01` | `O00 I07`, `O01 I08` | `mixer3.txt` |
 | `sco_route` (capture) | `O02 I02`, `O03 I03` | `O13 I00`, `O14 I01`, `O11 I10` | `mixer3.txt` |
@@ -82,9 +82,17 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
   label instead of relying on generic tmpfs.
 - **LED topology.** 12 single-chip LEDs instead of 24 on two chips; no `ledhven`; stock's
   animations are 12 pixels a frame (`fs.txt`: 206 LED resource files, 30 volume steps).
-  `ring.c` therefore draws 12-pixel frames, and the live ring writes colour files of its own
-  (`/system/etc/hassmic-led-table.json`, the reduced table): on the unit that is enough for the
-  ring to follow Home Assistant's RGB `light` entity. Brightness is the PWM `pwmchip0/pwm6`
+  `ring.c` therefore draws 12-pixel frames, and the live ring writes a color file of its own
+  per LED (`board.c` `ring_led_color`): on the unit that is enough for the ring to follow Home
+  Assistant's RGB `light` entity. Its brightness table is the stock `led_mute_ring_config.json`,
+  which main.sh copies for hassmic: 119396 B on this model, the tables of three LED drivers
+  (`lp5036`, `is31fl3246`, `aw21036`) of five colors each, with `pwm` 1 at every level, so the
+  live ring's colors go out at full value and the level's brightness is the LED class driver's
+  own (`brightness` on each LED: 60 at level 0 and 219 at level 100, read on a second unit).
+  `ringlive.c` reads the whole file since 2026-12-06, and takes the tables where they are: this
+  file keys them by LED driver (`lp5036`, then the colors; the one `board.c` `ring_led_color`
+  names), where the Dots' key them by the color alone. Into 64 KiB it was cut off, never parsed,
+  and the live ring did not start. Brightness is the PWM `pwmchip0/pwm6`
   (`led_hal.txt`, `ledhven.txt`), not a chip supply switch.
 - **LED init evidence conflict.** `led_hal.txt` contains a capture of a ledcontroller init
   file that chowns `is31fl3246:ledmod_*` and `aw21036:ledmod_*` nodes; the file actually
@@ -106,8 +114,9 @@ could not be justified from evidence are marked **PENDIENTE** rather than guesse
   exist, and `device.conf` keeps only the ones that need stopping if they do start (except
   `cmbd`, left out of `ALEXA_SERVICES`).
 - **Prepare/rollback.** `prepare.sh` is cannoli's mechanism adapted to brownie's paths
-  (`/data` = `ubi0_12`, squashfs `/system`), with a `brownie-initialized` marker. It has not
-  run on the unit.
+  (`/data` = `ubi0_12`, squashfs `/system`), with a `brownie-initialized` marker. Its overlay has
+  run on the unit since: the image with it (`bundle-v9`) keeps a factory copy that is still the
+  running copy after a reboot (README.md "Updates"). The two-boot step-back has not.
 
 ## Build (this checkout)
 
@@ -132,7 +141,7 @@ this file. What is there now:
 
 The image that went to the unit was assembled outside this repository (four UBI pieces, each
 with its sha256 declared, `system_b` only); no `system.img` or partition is published or
-reproducible from here, per `docs/07-publishing-policy.md`.
+reproducible from here.
 
 ## Firmware
 
@@ -161,6 +170,12 @@ Two things it settles:
   the `pryon.manifest` this port loads) and `AED`; there is no `pryon_whisper.manifest`
   anywhere in the firmware, so that model can only come from Amazon ("Download from Amazon",
   a registered account).
+- **"Echo" without Amazon.** The Echo Show 5's firmware image carries an "Echo" model set that
+  loads in this firmware's own Pryon engine. Checked on a second unit (2026-12-06): under qemu
+  and on the Echo with `pryon_test`, 109 of the speech corpus's 110 clips of "Echo" are accepted
+  and none of 163 clips without it; installed by hand under `/data/local/hassmic/models/echo-en-US/`
+  the started satellite lists it beside "Alexa". Not yet: a person saying "Echo" to the
+  satellite. `README.md` "Wake words" has the how.
 
 `tools/sepolicy-check.sh brownie` now runs against `firmware/brownie/rootfs/sepolicy` (470066 B;
 the unit's 538576 B one is this plus the unlock's patch, as the script's header says) and
@@ -174,9 +189,10 @@ pieces were checked against pinned sha256 (image `173893a6…bd5c1`, written to 
 It boots `hassmic` from `system_b` with SELinux enforcing and reports, in Home Assistant:
 
 - the wake word (Pryon) and the microphones: the satellite answers voice commands;
-- the speaker, and the light ring as an RGB `light` entity, driven through stock's
-  `ledcontroller` and the reduced table `/system/etc/hassmic-led-table.json` (`ringlive.c`'s
-  64 KiB is why it is reduced: the stock animations do not fit);
+- the speaker, and the light ring as an RGB `light` entity (the live ring, a color file per
+  LED, with the stock `led_mute_ring_config.json` as its brightness table: 119396 B here, three
+  LED drivers' tables, which `ringlive.c` reads whole; into 64 KiB it was cut off and the live
+  ring did not start);
 - the settings page on `:28931`, `media_player`, `select` for assistant/stop-words/wake word,
   and the `sensor` with the page's address;
 - Bluetooth (`bluetooth: scanning (active)` and the passive scan in `boot.log`);
@@ -210,6 +226,27 @@ Two deviations from "the same as laser", both written down where they belong:
   `lockdown.sh` reopens 5555 from `ADB_WIFI=1` in `/data/local/hassmic/hassmic.conf`.
   `devices/brownie/README.md` ("Updates") has the detail.
 
+## The daemon's SELinux domain
+
+`main.sh` starts the daemon in hassmic's own domain (`runas -Z u:r:hassmic:s0`,
+`scripts/system/sepolicy-hassmic.rules`), as on every model: `su`, which the unlock makes
+permissive, lets a daemon running as the stock Alexa client's user set any property, adb's port
+and `ctl.start` included (issue #130).
+
+- **The first unit (2026-12-05)**: in that domain the daemon died with SIGSEGV (rc=139) a second
+  after `setup:`, with no denial logged (0 avc lines with hassmic as the subject, in permissive
+  too, and `permissive hassmic` alone did not clear it). It ran as `su`, and `main.sh` was changed
+  for every model. The cause was not found.
+- **A second unit (2026-12-06)**: the stock policy with `sepolicy-hassmic.rules` and
+  `sepolicy-mirror.sh`'s rules applied, SELinux enforcing. The daemon runs there as
+  `u:r:hassmic:s0` from `/system/hassmic/hassmic`: self test passed, Home Assistant connected, and
+  the kernel log showed denials only of other domains reaching hassmic (blemeshmgr, indoor
+  localization, dbus-daemon looking at `/proc`), none of hassmic itself. Nothing in the code or
+  the policy rules was found that would make it crash in the domain.
+
+`main.sh` is upstream's again. The first unit's crash is open: if it comes back, the avc log of
+that boot says more than rc=139.
+
 ## Still open
 
 1. **Guided setup**: there is no `devices/brownie/setup.sh`, so `scripts/setup.sh` cannot walk
@@ -217,18 +254,28 @@ Two deviations from "the same as laser", both written down where they belong:
    have none either — the three UBI/eMMC Dots are "works, by hand" in `devices/MODELS.md` — so
    this is the maintainer's call, not something brownie is missing alone.
 2. **Rollback to slot A**: `misc_image("a")` + the preloader window is written down (after
-   `bboe/firebreak#211`) but has not been run on this unit; `prepare.sh`'s overlay and the
-   two-boot step-back have not run either.
-3. **Volume curve**: `board_vol_dot2` still stands in. `volcurve.c`/`board_vol_brownie` want a
-   second Echo with `mixcap` beside this one (`tools/vol-curve.py`); not done.
-4. **Whisper**: no model on the unit (`no model, no whisper detection`). It comes from the
+   `bboe/firebreak#211`) but has not been run on this unit; `prepare.sh`'s two-boot step-back
+   has not run either.
+3. **Whisper**: no model on the unit (`no model, no whisper detection`). It comes from the
    settings page's "Download from Amazon", which needs the Echo registered to an Amazon account
    (code-pair login); not tried on brownie.
-5. **Speaker gain** and **SCO/phone calls**: unmeasured, not run (the routes are copied from
+4. **Speaker gain** and **SCO/phone calls**: unmeasured, not run (the routes are copied from
    `mixer_paths.xml`; no `tinymix` on this build).
-6. **Privacy latch timing** (50 ms toggle duration) and the **mute latch**: not measured.
-7. **Plugins**: `PLUGINS=1` and `plugrun` are up with nothing installed; the key material we
+5. **Privacy latch timing** (50 ms toggle duration) and the **mute latch**: not measured.
+6. **Plugins**: `PLUGINS=1` and `plugrun` are up with nothing installed; the key material we
    tried was unreadable, so that route is unproven on brownie.
+
+## The volume curve (2026-12-06)
+
+Measured on a second unit, with the Echo's own microphone stream (`micRaw` through `mixcap`) and
+the stock wake sound at 1/8 on the Earcon stream: `volcurve.c` `board_vol_brownie` says how, and
+what came out. In short: from mixer volume 25 up the speaker follows the measured points, and
+the stock output chain compresses above about 50 (80 to 100 are within 1.2 dB of each other).
+Below 25 the microphone shows only the amplifier's own noise, so those points follow the mixer's
+own table. With the Echo Dot 2's curve standing in, the satellite put the mixer at 80 for volume
+66 and at 90 for volume 80, about 13 and 10 dB louder than the even-step scale says and always in
+the compressed range. With the measured table the service sets `MainVolume` 25 at satellite
+volume 66. Nobody has listened for the difference yet.
 
 ## Risks
 
@@ -242,8 +289,9 @@ Two deviations from "the same as laser", both written down where they belong:
 - **LED differences.** 12 pixels, no supply switch, PWM brightness: a ring written live may be
   invisible or dim until the PWM interaction is understood. Stock's animations are 12-pixel,
   so the format itself is not in doubt.
-- **Volume curve.** Using the Dot 2 curve on a different driver/enclosure can be far too loud
-  or too quiet; treat the first boot at low volume.
+- **Volume curve.** Measured on one unit; the top of it is the stock chain's, which compresses
+  above about mixer 50, so volumes 80 to 100 are within 1.2 dB of each other. A unit with
+  another speaker or enclosure may differ: treat the first boot at low volume.
 - **No radio.** Thread/Zigbee settings must degrade to "no radio" cleanly; `radio_rcp = NULL`
   is the only guard, and it has not run on this model.
 - **Root provenance.** The unit's root was obtained before this port and is not reproduced by

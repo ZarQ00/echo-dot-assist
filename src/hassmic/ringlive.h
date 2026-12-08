@@ -70,7 +70,8 @@ int  ringlive_writes(void);             /* frames written since the start (the t
  * HAL does (scaleDutyCycle: multiplied and truncated).  Never above 255 x pwm */
 void ringlive_duty(const float seen[3], float pwm, unsigned char out[3]);
 /* The brightness table: pwm per level 0..100 of led_mute_ring_config.json's rgbTable for the cap colour (idme alsparams
- * capcolor; -1: unknown, the lower of each level).  0, or -1 */
+ * capcolor; -1: unknown, the lower of each level).  rgbTable holds a table per color, or a per LED driver (the Echo Dot
+ * 4: the one board.ring_led_color names, else any).  0, or -1 */
 int  ringlive_table(const char *json, size_t n, int capcolor, float pwm[101]);
 /* The frame file's text: 12 x "RRGGBB" and a newline, out at least leds * 6 + 2 */
 void ringlive_text(const unsigned char (*px)[3], int leds, char *out);

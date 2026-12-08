@@ -1,7 +1,8 @@
 /* Echo Dot 4th gen 2020 (brownie), Fire OS NS6575 / 8349.  Every value below was read on a rooted unit over adb
  * (2026-12-04); the evidence files are in devices/brownie/evidence/ and PORTING_NOTES.md maps each field to one.
- * Based on laser's board.c (same SoC MT8512, same build, same kernel 4.9.77+).  Nothing here was run with hassmic on
- * the unit yet: no field is marked "tested". */
+ * Based on laser's board.c (same SoC MT8512, same build, same kernel 4.9.77+).  hassmic has run on two units since;
+ * what was tried on them is said at the field, and PORTING_NOTES.md "What the unit showed" and "Still open" say what
+ * has not been. */
 #include "board.h"
 #include <stddef.h>
 
@@ -15,11 +16,14 @@ const struct board board = {
     /* gpio-keys: KEY_VOLUMEDOWN (0x72), KEY_VOLUMEUP (0x73), KEY_HELP (0x8a), event3 on the unit (evidence/input_caps.txt).
      * Resolved by name, not event number */
     .keypad = "name:gpio-keys",
-    /* gpio-privacy as laser's: input devices "gpio-privacy-state" (SW 0x0e, SW_MUTE_DEVICE; event1) and
-     * "gpio-privacy-button" (KEY 0x71, KEY_MUTE; event2).  The device tree's enable-gpio-toggle-duration is 0x32 = 50 here
-     * (laser: 2 ms), so the latch confirms within 50 ms of a press (evidence/users_dt.txt); a privacy_button early
-     * notice is left off until someone sees the latch lag */
-    .privacy_input = "name:gpio-privacy-state",
+    /* The gpio-privacy driver has two input devices and none called "gpio-privacy": "gpio-privacy-state" (SW_MUTE_DEVICE,
+     * the latch) and "gpio-privacy-button" (KEY_MUTE; evidence/input_caps.txt).  Named here is the button's.  On a second
+     * unit (2026-12-06) the daemon opened it ("buttons: gpio-privacy-button is /dev/input/event2") where "name:gpio-privacy"
+     * was "not available, mute button changes go unnoticed".  What was measured is that it opens: a press was not watched.
+     * The state file stays the truth (privacy_latch); the event only ends the wait for a look at it.  buttons.c looks
+     * 50 ms after an event, and the device tree's enable-gpio-toggle-duration is 50 ms here (laser: 2 ms), so a latch that
+     * has not changed by then is caught by the once-a-second look.  laser and cannoli name the latch's device instead */
+    .privacy_input = "name:gpio-privacy-button",
     .privacy_state = "/sys/devices/platform/gpio-privacy/state",
     .privacy_latch = 1,
     .bt_dev = "/dev/stpbt",                             /* 241,0 on brownie (laser 240,0), bluetooth:net_bt_stack 0660 */
@@ -42,9 +46,9 @@ const struct board board = {
      * ring written live is visible while ledcontroller has the duty cycle at 0 (PORTING_NOTES.md, pending) */
     .ring_led_color = "/sys/class/leds/lp5036:ledmod_%d/color",
     .ring_led_power = NULL,
-    /* volume curve not measured on this model yet: the Echo Dot 2's stands in.  Laser's board_vol_laser is measured on
-     * laser's speaker and enclosure, not this one's (a Dot 4 has a different driver and box) */
-    .volume_curve = board_vol_dot2,
+    /* measured on the unit 2026-12-06 (volcurve.c board_vol_brownie): through the speaker, heard by the Echo's own
+     * microphones; from 25 up the measured points, below that the mixer's own table's steps */
+    .volume_curve = board_vol_brownie,
     /* amplifier: TI TAS5805M on i2c 0-002c as on laser (evidence/audio.txt); its ALSA controls were not listed (no
      * tinymix on the unit, /system/bin/mixer aborts without arguments), speaker_gain stays unset as on laser */
     /* micHfp: AFE.cfg has the "Voice" path (VOIP AEC, Frequency Masking RES, NR, CNG), read in

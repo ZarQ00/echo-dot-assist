@@ -296,7 +296,7 @@ shipped in every bundle; `keys/release.conf` names it and the repository, `UPDAT
 own plugin index from `PLUGIN_INDEX_URL`, `PLUGINS_PUBLIC_KEY`, `PLUGINS_PUBLIC_KEY2`).  The Echo Dot 5's release has a
 third file, `hassmic-cannoli-overlay.zip`: its layer for firebreak, which roots a Dot 5 with nothing to build and bakes
 the layer in (`scripts/overlay.py` from the bundle: the bundle's files, the release key's public half as
-`update.pub`, the Dot's SELinux chain with the mirror script; the release job holds its own to the build job's as the bundle's; cannoli's content ID hashes the
+`update.pub`, the model's SELinux chain (the bundle's own model's rules, found by its device.conf's PRODUCT) with the mirror script; the release job holds its own to the build job's as the bundle's; cannoli's content ID hashes the
 layer; `tests/overlay_test.py`; `devices/cannoli/README.md`).  No key may be of small order
 (`src/include/edkey.h` `ed_key_weak`: the null signature verifies under it for every text; Monocypher's check is
 cofactored): the Makefile refuses one (`key_bad`, through `scripts/otatool.py` `weak()`, which also refuses every
