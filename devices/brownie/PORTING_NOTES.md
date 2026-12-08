@@ -168,7 +168,7 @@ passes: the plugins' domain gets its 18 rules and nothing else, and only `su` en
 
 ## What the unit showed (2026-12-05)
 
-One brownie — serial `G091AA0810620CFJ`, IP `10.0.0.232`, Fire OS NS6575/8349 — rooted through
+One brownie (its serial number and LAN address are left out of this file), Fire OS NS6575/8349 — rooted through
 Firebreak's preloader window (CVE-2026-46728) and flashed `system_b` from a UBI image whose four
 pieces were checked against pinned sha256 (image `173893a6…bd5c1`, written to `system_b` only).
 It boots `hassmic` from `system_b` with SELinux enforcing and reports, in Home Assistant:
